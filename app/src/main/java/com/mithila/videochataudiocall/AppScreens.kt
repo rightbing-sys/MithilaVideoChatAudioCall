@@ -14,7 +14,7 @@ import kotlin.random.Random
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LoginScreen(onLoginSuccess: () -> Unit) {
+fun OldLoginScreen(onLoginSuccess: () -> Unit) {
     var loginInput by remember { mutableStateOf("") }
     var otpOrPass by remember { mutableStateOf("") }
     var isOtpSent by remember { mutableStateOf(false) }
