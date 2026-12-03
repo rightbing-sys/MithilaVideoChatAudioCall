@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "123456789000",
+    "firebase_url": "https://mithilavideochataudiocall-default-rtdb.firebaseio.com",
+    "project_id": "mithilavideochataudiocall",
+    "storage_bucket": "mithilavideochataudiocall.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:123456789000:android:1234567890abcdef",
+        "android_client_info": {
+          "package_name": "com.mithila.videochataudiocall"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDummyKeyForInitialBuild123456789"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
