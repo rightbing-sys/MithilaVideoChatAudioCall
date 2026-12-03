@@ -63,14 +63,14 @@ fun HomeScreen() {
     var chatMessage by remember { mutableStateOf("") }
     val messages = remember { mutableStateListOf<String>() }
 
-    // Call State: IDLE, OUTGOING, INCOMING, CONNECTED
     var callState by remember { mutableStateOf("IDLE") }
-    var activeCallType by remember { mutableStateOf("VIDEO") } // VIDEO or AUDIO
+    var activeCallType by remember { mutableStateOf("VIDEO") }
     var activeCallId by remember { mutableStateOf("") }
     var remotePeerId by remember { mutableStateOf("") }
     var callSeconds by remember { mutableIntStateOf(0) }
     var isFrontCamera by remember { mutableStateOf(true) }
     var isMicMuted by remember { mutableStateOf(false) }
+    var showChatBox by remember { mutableStateOf(false) }
 
     var hasPermissions by remember {
         mutableStateOf(
@@ -82,11 +82,9 @@ fun HomeScreen() {
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { perms ->
-        val camOk = perms[Manifest.permission.CAMERA] == true
-        val micOk = perms[Manifest.permission.RECORD_AUDIO] == true
-        hasPermissions = camOk && micOk
+        hasPermissions = (perms[Manifest.permission.CAMERA] == true) && (perms[Manifest.permission.RECORD_AUDIO] == true)
         if (!hasPermissions) {
-            Toast.makeText(context, "कॉल के लिए कैमरा और माइक की अनुमति ज़रूरी है", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Camera aur Mic ki permission zaroori hai", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -94,19 +92,16 @@ fun HomeScreen() {
         if (!hasPermissions) {
             permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
         }
-        // Register user online in Firebase
         db.child("users").child(myMithilaId).setValue(
             mapOf("uid" to myUid, "online" to true, "lastSeen" to ServerValue.TIMESTAMP)
         )
     }
 
-    // Play Ringtone & Vibration for Incoming Call, Ringback for Outgoing, and Connect Tone when Connected
     DisposableEffect(callState) {
         var ringtone: Ringtone? = null
         var toneGen: ToneGenerator? = null
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-            vm.defaultVibrator
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
         } else {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
@@ -114,8 +109,7 @@ fun HomeScreen() {
 
         if (callState == "INCOMING") {
             try {
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                ringtone = RingtoneManager.getRingtone(context, uri)
+                ringtone = RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
                 ringtone?.play()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 500), 0))
@@ -131,9 +125,7 @@ fun HomeScreen() {
             } catch (_: Exception) {}
         } else if (callState == "CONNECTED") {
             try {
-                val notifUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                val connectRing = RingtoneManager.getRingtone(context, notifUri)
-                connectRing?.play()
+                RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.play()
                 toneGen = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100)
                 toneGen.startTone(ToneGenerator.TONE_PROP_ACK, 300)
             } catch (_: Exception) {}
@@ -146,7 +138,6 @@ fun HomeScreen() {
         }
     }
 
-    // Call Duration Timer when CONNECTED
     LaunchedEffect(callState) {
         if (callState == "CONNECTED") {
             callSeconds = 0
@@ -157,7 +148,6 @@ fun HomeScreen() {
         }
     }
 
-    // Listen for Incoming Calls on myMithilaId
     DisposableEffect(myMithilaId) {
         val incomingRef = db.child("calls").child(myMithilaId)
         val listener = object : ValueEventListener {
@@ -174,7 +164,7 @@ fun HomeScreen() {
                     callState = "INCOMING"
                 } else if (status == "ENDED" && (callState == "INCOMING" || callState == "CONNECTED")) {
                     callState = "IDLE"
-                    Toast.makeText(context, "कॉल समाप्त हुई", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Call samapt hui", Toast.LENGTH_SHORT).show()
                 }
             }
             override fun onCancelled(error: DatabaseError) {}
@@ -183,7 +173,6 @@ fun HomeScreen() {
         onDispose { incomingRef.removeEventListener(listener) }
     }
 
-    // Listen for Outgoing Call Status Changes (Accepted / Declined)
     DisposableEffect(activeCallId, callState) {
         if (activeCallId.isEmpty() || callState == "IDLE") return@DisposableEffect onDispose {}
         val targetRef = db.child("calls").child(remotePeerId)
@@ -195,7 +184,7 @@ fun HomeScreen() {
                 } else if (status == "ENDED" && callState != "IDLE") {
                     callState = "IDLE"
                     activeCallId = ""
-                    Toast.makeText(context, "कॉल कट गई", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Call kat gayi", Toast.LENGTH_SHORT).show()
                 }
             }
             override fun onCancelled(error: DatabaseError) {}
@@ -206,14 +195,14 @@ fun HomeScreen() {
         onDispose { targetRef.removeEventListener(listener) }
     }
 
-    // Listen for Real-Time Chat Messages
     DisposableEffect(myMithilaId) {
         val chatRef = db.child("chats").child(myMithilaId)
         val chatListener = object : ChildEventListener {
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
-                val sender = snapshot.child("from").getValue(String::class.java) ?: "दोस्त"
+                val sender = snapshot.child("from").getValue(String::class.java) ?: "Dost"
                 val text = snapshot.child("text").getValue(String::class.java) ?: return
                 messages.add("$sender: $text")
+                showChatBox = true
             }
             override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {}
             override fun onChildRemoved(snapshot: DataSnapshot) {}
@@ -227,7 +216,7 @@ fun HomeScreen() {
     fun startCall(type: String) {
         val cleanTarget = targetId.trim().uppercase()
         if (cleanTarget.isEmpty()) {
-            Toast.makeText(context, "पहले दोस्त की Mithila ID डालें", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Pehle dost ki Mithila ID dalein", Toast.LENGTH_SHORT).show()
             return
         }
         if (!hasPermissions) {
@@ -260,71 +249,68 @@ fun HomeScreen() {
         activeCallId = ""
     }
 
-    // FULL-SCREEN ACTIVE CALL / RINGING / LIVE CAMERA VIEW
-    if (callState != "IDLE") {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF101820))
-        ) {
-            if (activeCallType == "VIDEO" && hasPermissions) {
-                LiveCameraPreview(
-                    isFrontCamera = isFrontCamera,
-                    modifier = Modifier.fillMaxSize()
-                )
+    // FULL-SCREEN CAMERA BACKGROUND FOR BOTH HOME AND ACTIVE CALL
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF101820))) {
+        if (hasPermissions && (callState == "IDLE" || activeCallType == "VIDEO")) {
+            LiveCameraPreview(
+                isFrontCamera = isFrontCamera,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (!hasPermissions) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Button(
+                    onClick = { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD7B56D))
+                ) {
+                    Text("Camera aur Mic Chalu Karein", color = Color(0xFF101820), fontWeight = FontWeight.Bold)
+                }
             }
+        }
 
+        if (callState != "IDLE") {
+            // ACTIVE CALL OVERLAY ON FULL-SCREEN CAMERA
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (activeCallType == "VIDEO") Color(0x66101820) else Color(0xFF101820))
-                    .padding(24.dp),
+                    .background(if (activeCallType == "VIDEO") Color(0x44101820) else Color(0xFF101820))
+                    .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(modifier = Modifier.height(24.dp))
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x99101820))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
                     Text(
-                        text = if (activeCallType == "VIDEO") "मिथिला लाइव वीडियो कॉल" else "मिथिला ऑडियो कॉल",
+                        text = if (activeCallType == "VIDEO") "Mithila Live Video Call" else "Mithila Audio Call",
                         color = Color(0xFFD7B56D),
-                        fontSize = 20.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = remotePeerId,
-                        color = Color.White,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(text = remotePeerId, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     val statusLabel = when (callState) {
-                        "OUTGOING" -> "रिंग जा रही है..."
-                        "INCOMING" -> "इनकमिंग कॉल आ रही है..."
-                        "CONNECTED" -> String.format("कनेक्टेड • %02d:%02d", callSeconds / 60, callSeconds % 60)
+                        "OUTGOING" -> "Ring ja rahi hai..."
+                        "INCOMING" -> "Incoming Call aa rahi hai..."
+                        "CONNECTED" -> String.format("Connected • %02d:%02d", callSeconds / 60, callSeconds % 60)
                         else -> ""
                     }
-                    Text(
-                        text = statusLabel,
-                        color = Color(0xFF00E5FF),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Text(text = statusLabel, color = Color(0xFF00E5FF), fontSize = 14.sp)
                 }
 
                 if (callState == "INCOMING") {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
                         Button(
                             onClick = { endCurrentCall() },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
                             shape = CircleShape,
-                            modifier = Modifier.height(64.dp).width(140.dp)
-                        ) {
-                            Text("काटें (Decline)", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
+                            modifier = Modifier.height(60.dp).width(135.dp)
+                        ) { Text("Katein", color = Color.White, fontWeight = FontWeight.Bold) }
                         Button(
                             onClick = {
                                 if (!hasPermissions) {
@@ -335,232 +321,185 @@ fun HomeScreen() {
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
                             shape = CircleShape,
-                            modifier = Modifier.height(64.dp).width(140.dp)
-                        ) {
-                            Text("उठाएं (Accept)", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
+                            modifier = Modifier.height(60.dp).width(135.dp)
+                        ) { Text("Uthayein", color = Color.White, fontWeight = FontWeight.Bold) }
                     }
                 } else {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(
+                        Button(
                             onClick = { isMicMuted = !isMicMuted },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xCC101820)),
                             border = BorderStroke(1.dp, Color(0xFFD7B56D)),
                             shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(if (isMicMuted) "माइक बंद" else "माइक चालू", color = Color.White)
-                        }
+                        ) { Text(if (isMicMuted) "Mic Band" else "Mic Chalu", color = Color.White, fontSize = 12.sp) }
 
                         if (activeCallType == "VIDEO") {
-                            OutlinedButton(
+                            Button(
                                 onClick = { isFrontCamera = !isFrontCamera },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xCC101820)),
                                 border = BorderStroke(1.dp, Color(0xFF00E5FF)),
                                 shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("कैमरा बदलें", color = Color.White)
-                            }
+                            ) { Text("Flip", color = Color.White, fontSize = 12.sp) }
                         }
 
                         Button(
                             onClick = { endCurrentCall() },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
                             shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("कॉल काटें", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
+                        ) { Text("End Call", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                     }
                 }
             }
-        }
-        return
-    }
-
-    // MAIN HOME DASHBOARD (WITH LIVE CAMERA SELF-CHECK, ID SHARE, APP SHARE, CALL & CHAT)
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Color(0xFF101820)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp)
-        ) {
-            // Top Header & My Mithila ID Card
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF1A2632)),
-                border = BorderStroke(1.dp, Color(0xFFD7B56D)),
-                modifier = Modifier.fillMaxWidth()
+        } else {
+            // COMPACT FLOATING CONTROLS ON FULL-SCREEN CAMERA (NO BIG HEADER BOX)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "मिथिला वीडियो चाट ऑडियो कॉल • बीरपुर",
-                        color = Color(0xFFD7B56D),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "आपकी ID: $myMithilaId",
-                            color = Color(0xFF00E5FF),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-                        Row {
-                            TextButton(onClick = {
+                // Top Slim Transparent Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x99101820))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Mithila Video Chat • Birpur", color = Color(0xFFD7B56D), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("ID: $myMithilaId", color = Color(0xFF00E5FF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("Mithila ID", myMithilaId))
-                                Toast.makeText(context, "ID कॉपी हो गई: $myMithilaId", Toast.LENGTH_SHORT).show()
-                            }) {
-                                Text("ID शेयर/कॉपी", color = Color(0xFFD7B56D), fontSize = 13.sp)
-                            }
-                            TextButton(onClick = {
+                                Toast.makeText(context, "ID Copy: $myMithilaId", Toast.LENGTH_SHORT).show()
+                            },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                        ) { Text("Copy", color = Color(0xFFD7B56D), fontSize = 12.sp) }
+
+                        TextButton(
+                            onClick = {
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(
-                                        Intent.EXTRA_TEXT,
-                                        "मिथिला वीडियो चाट ऑडियो कॉल (बीरपुर) पर मुझसे जुड़ें! मेरी Mithila ID है: $myMithilaId"
-                                    )
+                                    putExtra(Intent.EXTRA_TEXT, "Mithila Video Chat Audio Call par judein! Meri ID: $myMithilaId")
                                 }
-                                context.startActivity(Intent.createChooser(shareIntent, "ऐप और ID शेयर करें"))
-                            }) {
-                                Text("ऐप शेयर", color = Color(0xFF00E5FF), fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Live Camera Preview Box on Home Screen so Camera opens immediately
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF1A2632)),
-                border = BorderStroke(1.dp, Color(0xFF00E5FF)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(150.dp)
-            ) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (hasPermissions) {
-                        LiveCameraPreview(isFrontCamera = isFrontCamera, modifier = Modifier.fillMaxSize())
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(8.dp)
-                        ) {
-                            SmallFloatingActionButton(
-                                onClick = { isFrontCamera = !isFrontCamera },
-                                containerColor = Color(0xCC101820),
-                                contentColor = Color(0xFFD7B56D)
-                            ) {
-                                Text("Flip", modifier = Modifier.padding(horizontal = 8.dp), fontSize = 12.sp)
-                            }
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+                                context.startActivity(Intent.createChooser(shareIntent, "Share"))
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD7B56D))
-                        ) {
-                            Text("कैमरा और माइक चालू करें", color = Color(0xFF101820), fontWeight = FontWeight.Bold)
-                        }
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                        ) { Text("Share", color = Color(0xFF00E5FF), fontSize = 12.sp) }
+
+                        TextButton(
+                            onClick = { isFrontCamera = !isFrontCamera },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                        ) { Text("Flip", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedTextField(
-                value = targetId,
-                onValueChange = { targetId = it.uppercase() },
-                label = { Text("दोस्त की Mithila ID डालें (जैसे MTH-XXXXXX)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                Button(
-                    onClick = { startCall("VIDEO") },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD7B56D)),
-                    modifier = Modifier.weight(1f).height(46.dp)
+                // Bottom Compact Call & Chat Overlay Panel
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xB3101820))
+                        .padding(10.dp)
                 ) {
-                    Text("📹 Video Call", color = Color(0xFF101820), fontWeight = FontWeight.Bold)
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Button(
-                    onClick = { startCall("AUDIO") },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E5FF)),
-                    modifier = Modifier.weight(1f).height(46.dp)
-                ) {
-                    Text("📞 Audio Call", color = Color(0xFF101820), fontWeight = FontWeight.Bold)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF1A2632))
-                    .padding(10.dp)
-            ) {
-                items(messages) { msg ->
-                    Text(
-                        text = msg,
-                        color = Color.White,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        fontSize = 14.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = chatMessage,
-                    onValueChange = { chatMessage = it },
-                    label = { Text("लाइव मैसेज लिखें...") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        val cleanTarget = targetId.trim().uppercase()
-                        if (chatMessage.isNotBlank()) {
-                            messages.add("आप: $chatMessage")
-                            if (cleanTarget.isNotEmpty()) {
-                                db.child("chats").child(cleanTarget).push().setValue(
-                                    mapOf("from" to myMithilaId, "text" to chatMessage)
-                                )
+                    if (showChatBox && messages.isNotEmpty()) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 90.dp)
+                                .padding(bottom = 6.dp)
+                        ) {
+                            items(messages) { msg ->
+                                Text(text = msg, color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp))
                             }
-                            chatMessage = ""
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD7B56D)),
-                    modifier = Modifier.height(54.dp)
-                ) {
-                    Text("भेजें", color = Color(0xFF101820), fontWeight = FontWeight.Bold)
+                    }
+
+                    OutlinedTextField(
+                        value = targetId,
+                        onValueChange = { targetId = it.uppercase() },
+                        placeholder = { Text("Dost ki ID (MTH-XXXXXX)", fontSize = 13.sp, color = Color.LightGray) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = Color(0xFFD7B56D),
+                            unfocusedBorderColor = Color(0xFF00E5FF)
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { startCall("VIDEO") },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD7B56D)),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).height(42.dp)
+                        ) { Text("Video Call", color = Color(0xFF101820), fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+
+                        Button(
+                            onClick = { startCall("AUDIO") },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E5FF)),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).height(42.dp)
+                        ) { Text("Audio Call", color = Color(0xFF101820), fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+
+                        OutlinedButton(
+                            onClick = { showChatBox = !showChatBox },
+                            border = BorderStroke(1.dp, Color(0xFFD7B56D)),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.height(42.dp)
+                        ) { Text("Chat", color = Color.White, fontSize = 12.sp) }
+                    }
+
+                    if (showChatBox) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = chatMessage,
+                                onValueChange = { chatMessage = it },
+                                placeholder = { Text("Message likhein...", fontSize = 12.sp, color = Color.LightGray) },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White
+                                ),
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Button(
+                                onClick = {
+                                    val cleanTarget = targetId.trim().uppercase()
+                                    if (chatMessage.isNotBlank()) {
+                                        messages.add("Aap: $chatMessage")
+                                        if (cleanTarget.isNotEmpty()) {
+                                            db.child("chats").child(cleanTarget).push().setValue(
+                                                mapOf("from" to myMithilaId, "text" to chatMessage)
+                                            )
+                                        }
+                                        chatMessage = ""
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD7B56D)),
+                                modifier = Modifier.height(48.dp)
+                            ) { Text("Send", color = Color(0xFF101820), fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                        }
+                    }
                 }
             }
         }
@@ -571,7 +510,11 @@ fun HomeScreen() {
 fun LiveCameraPreview(isFrontCamera: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val previewView = remember { PreviewView(context) }
+    val previewView = remember {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+        }
+    }
 
     LaunchedEffect(isFrontCamera) {
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
@@ -581,19 +524,12 @@ fun LiveCameraPreview(isFrontCamera: Boolean, modifier: Modifier = Modifier) {
                 val preview = Preview.Builder().build().also {
                     it.setSurfaceProvider(previewView.surfaceProvider)
                 }
-                val cameraSelector = if (isFrontCamera) {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                }
+                val cameraSelector = if (isFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
                 cameraProvider.unbindAll()
                 cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, preview)
             } catch (_: Exception) {}
         }, ContextCompat.getMainExecutor(context))
     }
 
-    AndroidView(
-        factory = { previewView },
-        modifier = modifier
-    )
+    AndroidView(factory = { previewView }, modifier = modifier)
 }
